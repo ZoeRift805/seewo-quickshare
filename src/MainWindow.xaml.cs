@@ -26,6 +26,7 @@ public partial class MainWindow : Window
         FileList.ItemsSource = _items;
         _items.CollectionChanged += (_, _) => UpdateEmptyHint();
         UpdateEmptyHint();
+        UpdateResultPanel();
     }
 
     private void UpdateEmptyHint()
@@ -83,9 +84,7 @@ public partial class MainWindow : Window
     {
         if (_cts != null) return;
         _items.Clear();
-        _lastLink = "";
-        LinkBox.Text = "上传完成后，这里显示分享链接";
-        QrImage.Source = null;
+        UpdateResultPanel();
         OverallProgress.Value = 0;
         StatusText.Text = "准备就绪";
     }
@@ -150,9 +149,14 @@ public partial class MainWindow : Window
 
                     var result = await _uploader.UploadAsync(item.FilePath, progress, _cts.Token);
                     item.DownloadUrl = result.DownloadUrl;
-                    item.StatusText = "已完成";
+                    item.StatusText = "已完成 · 点击查看二维码";
                     item.StatusBrush = Brushes.SeaGreen;
                     links.Add(result.DownloadUrl);
+
+                    // 当前选中的还没有链接（或没选中）时，自动跳到这个刚完成的文件；
+                    // 用户已选中某个有链接的文件则不打扰
+                    if (FileList.SelectedItem is not FileItemViewModel sel || string.IsNullOrEmpty(sel.DownloadUrl))
+                        FileList.SelectedItem = item;
                 }
                 catch (OperationCanceledException)
                 {
@@ -172,16 +176,12 @@ public partial class MainWindow : Window
 
             var successCount = links.Count;
             StatusText.Text = successCount == _items.Count
-                ? $"全部完成，共 {successCount} 个文件，链接已生成，可直接分享"
-                : $"完成 {successCount} / {_items.Count} 个文件";
+                ? $"全部完成，共 {successCount} 个文件，点击左侧文件查看对应链接与二维码"
+                : $"完成 {successCount} / {_items.Count} 个文件，点击已完成的文件查看链接";
 
-            if (links.Count > 0)
+            if (links.Count == 0)
             {
-                _lastLink = links[0];
-                LinkBox.Text = links.Count == 1
-                    ? links[0]
-                    : string.Join(Environment.NewLine, links);
-                ShowQr(_lastLink);
+                UpdateResultPanel();
             }
         }
         catch (OperationCanceledException)
@@ -195,6 +195,36 @@ public partial class MainWindow : Window
             _cts = null;
         }
     }
+
+    // ---------- 结果面板（跟随左侧选中项） ----------
+
+    private void FileList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        => UpdateResultPanel();
+
+    private void UpdateResultPanel()
+    {
+        if (FileList.SelectedItem is not FileItemViewModel item)
+        {
+            _lastLink = "";
+            LinkBox.Text = HintText;
+            QrImage.Source = null;
+            return;
+        }
+
+        if (string.IsNullOrEmpty(item.DownloadUrl))
+        {
+            _lastLink = "";
+            LinkBox.Text = $"「{item.FileName}」还没有上传成功，完成后这里会显示链接和二维码";
+            QrImage.Source = null;
+            return;
+        }
+
+        _lastLink = item.DownloadUrl;
+        LinkBox.Text = _lastLink;
+        ShowQr(_lastLink);
+    }
+
+    private const string HintText = "点击左侧任意文件，这里会显示对应的分享链接和二维码";
 
     private void SetBusy(bool busy)
     {
@@ -296,7 +326,7 @@ public partial class MainWindow : Window
         }
         try
         {
-            Clipboard.SetText(LinkBox.Text);
+            Clipboard.SetText(_lastLink);
             StatusText.Text = "链接已复制到剪贴板";
         }
         catch (Exception ex)
@@ -339,7 +369,16 @@ public sealed class FileItemViewModel : System.ComponentModel.INotifyPropertyCha
     public string FilePath { get; }
     public string FileName { get; }
     public string SizeText { get; }
-    public string? DownloadUrl { get; set; }
+
+    private string? _downloadUrl;
+    public string? DownloadUrl
+    {
+        get => _downloadUrl;
+        set { _downloadUrl = value; OnPropertyChanged(nameof(DownloadUrl)); OnPropertyChanged(nameof(HasLink)); }
+    }
+
+    /// <summary>列表状态行的附加说明：上传成功后显示“点击查看二维码”。</summary>
+    public bool HasLink => !string.IsNullOrEmpty(DownloadUrl);
 
     public string StatusText
     {

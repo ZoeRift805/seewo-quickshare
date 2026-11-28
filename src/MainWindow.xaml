@@ -1,7 +1,7 @@
 <Window x:Class="SeewoShare.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="希沃课件分享" Height="720" Width="1020"
+        Title="希沃快传" Height="720" Width="1020"
         WindowStartupLocation="CenterScreen"
         Background="#F5F7FA"
         AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver"
@@ -15,7 +15,7 @@
         <!-- 顶部 -->
         <Border Grid.Row="0" Background="White" CornerRadius="10" Padding="20,16" Margin="0,0,0,14">
             <StackPanel>
-                <TextBlock Text="希沃课件分享" FontSize="22" FontWeight="SemiBold" Foreground="#1F2937"/>
+                <TextBlock Text="希沃快传" FontSize="22" FontWeight="SemiBold" Foreground="#1F2937"/>
                 <TextBlock Text="把课件、图片、讲义拖进来，自动上传并生成可分享的链接和二维码"
                            FontSize="13" Foreground="#6B7280" Margin="0,6,0,0"/>
             </StackPanel>

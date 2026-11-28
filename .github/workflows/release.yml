@@ -1,0 +1,108 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（如 1.0.0）'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 还原依赖
+        run: dotnet restore src/SeewoShare.csproj
+
+      - name: 编译
+        run: dotnet build src/SeewoShare.csproj -c Release --no-restore
+
+      - name: 发布自包含单文件
+        run: >
+          dotnet publish src/SeewoShare.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+          -o publish/win-x64
+
+      - name: 发布依赖运行时的精简版
+        run: >
+          dotnet publish src/SeewoShare.csproj
+          -c Release
+          -r win-x64
+          --self-contained false
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=none
+          -o publish/win-x64-framework
+
+      - name: 整理产物
+        shell: pwsh
+        run: |
+          $ver = '${{ github.ref_name }}' -replace '^v', ''
+          if (-not $ver) { $ver = '${{ inputs.version }}' }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item publish/win-x64/SeewoQuickShare.exe "dist/SeewoQuickShare-$ver-win-x64.exe"
+          Copy-Item publish/win-x64-framework/SeewoQuickShare.exe "dist/SeewoQuickShare-$ver-win-x64-framework-dependent.exe"
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: SeewoQuickShare-win-x64
+          path: dist/*.exe
+
+      - name: 创建 Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 希沃快传 ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          body: |
+            ## 希沃快传 ${{ github.ref_name }}
+
+            把课件、文档、图片拖进来，一键上传并生成分享链接与二维码。
+
+            ### 下载说明
+
+            | 文件 | 说明 |
+            |---|---|
+            | `SeewoQuickShare-*-win-x64.exe` | **推荐**。自包含运行时，双击即用，无需安装 .NET |
+            | `SeewoQuickShare-*-win-x64-framework-dependent.exe` | 精简版，需已安装 [.NET 8 桌面运行时](https://dotnet.microsoft.com/download/dotnet/8.0) |
+
+            ### 功能
+
+            - 拖拽文件或文件夹即可添加，自动忽略临时文件
+            - 多文件批量上传，逐文件进度显示
+            - 自动生成分享链接和二维码，支持复制、打开、保存
+            - 单文件上限 500 MB，不限扩展名
+
+            ### 注意
+
+            - 上传走希沃公开附件接口，链接为公开直链，**请勿上传敏感文件**
+            - 文件存放于临时存储桶，重要文件请自行备份
+          files: dist/*.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
